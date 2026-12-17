@@ -22,7 +22,7 @@
     .card { background: #1e293b; border: 2px solid #334155; border-radius: 12px; overflow: hidden; cursor: pointer; position: relative; transition: 0.2s; }
     .card.selected { border-color: #f97316; background: #27201c; }
     .card img { width: 100%; height: 200px; object-fit: cover; background: #1e293b; display: block; }
-    .no-img { height: 200px; display: flex; align-items: center; justify-content: center; background: #172033; color: #64748b; font-size: 13px; text-align: center; padding: 10px; box-sizing: border-box; }
+    .no-img { height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #172033; color: #64748b; font-size: 13px; text-align: center; padding: 10px; box-sizing: border-box; }
     .card-body { padding: 12px; }
     .badge { position: absolute; top: 10px; right: 10px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; background: #10b981; color: #fff; }
     .badge.queued { background: #eab308; color: #000; }
@@ -199,6 +199,16 @@
       imgEl.outerHTML = '<div class="no-img">โหลดรูปไม่ได้</div>';
     }
 
+    function editCardImage(ev, row) {
+      ev.stopPropagation();
+      const target = allItems.find(it => it.row === row);
+      if (!target) return;
+      const newUrl = prompt('วางลิงก์รูปภาพ (https://...) สำหรับรายการนี้:', target.image || '');
+      if (newUrl === null) return;
+      target.image = String(newUrl).trim();
+      renderGrid();
+    }
+
     function renderGrid() {
       const grid = document.getElementById('productGrid');
       grid.innerHTML = '';
@@ -209,7 +219,7 @@
         const safeSrc = String(item.image || '').replace(/"/g, '&quot;');
         const imgTag = hasImg
           ? `<img src="${safeSrc}" referrerpolicy="no-referrer" onerror="handleImgError(this, '${safeSrc}')">`
-          : `<div class="no-img">ไม่มีลิงก์รูป</div>`;
+          : `<div class="no-img" onclick="editCardImage(event, ${item.row})">ไม่มีลิงก์รูป<br><small>(คลิกเพื่อวางลิงก์รูป)</small></div>`;
         const card = document.createElement('div');
         card.className = 'card' + (isSelected ? ' selected' : '');
         card.onclick = () => toggleSelect(item.row);
