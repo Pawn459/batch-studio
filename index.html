@@ -65,38 +65,26 @@
   </div>
 
   <div class="sort-bar">
-    <span class="sort-label">เรียงลำดับผสม:</span>
-    <label>1.
-      <select id="sort1">
-        <option value="none">ค่าเริ่มต้นจากชีต</option>
-        <option value="comm_desc">ค่าคอม: มาก -> น้อย</option>
-        <option value="comm_asc">ค่าคอม: น้อย -> มาก</option>
-        <option value="price_desc">ราคา: มาก -> น้อย</option>
-        <option value="price_asc">ราคา: น้อย -> มาก</option>
-        <option value="sold_desc">ขายได้: มาก -> น้อย</option>
-        <option value="sold_asc">ขายได้: น้อย -> มาก</option>
+    <span class="sort-label">เรียงลำดับ:</span>
+    <label>1. ค่าคอม
+      <select id="sortComm">
+        <option value="none">ไม่เรียง</option>
+        <option value="desc">มาก -> น้อย</option>
+        <option value="asc">น้อย -> มาก</option>
       </select>
     </label>
-    <label>2.
-      <select id="sort2">
-        <option value="none">-- ไม่ใช้ --</option>
-        <option value="comm_desc">ค่าคอม: มาก -> น้อย</option>
-        <option value="comm_asc">ค่าคอม: น้อย -> มาก</option>
-        <option value="price_desc">ราคา: มาก -> น้อย</option>
-        <option value="price_asc">ราคา: น้อย -> มาก</option>
-        <option value="sold_desc">ขายได้: มาก -> น้อย</option>
-        <option value="sold_asc">ขายได้: น้อย -> มาก</option>
+    <label>2. ราคา
+      <select id="sortPrice">
+        <option value="none">ไม่เรียง</option>
+        <option value="desc">มาก -> น้อย</option>
+        <option value="asc">น้อย -> มาก</option>
       </select>
     </label>
-    <label>3.
-      <select id="sort3">
-        <option value="none">-- ไม่ใช้ --</option>
-        <option value="comm_desc">ค่าคอม: มาก -> น้อย</option>
-        <option value="comm_asc">ค่าคอม: น้อย -> มาก</option>
-        <option value="price_desc">ราคา: มาก -> น้อย</option>
-        <option value="price_asc">ราคา: น้อย -> มาก</option>
-        <option value="sold_desc">ขายได้: มาก -> น้อย</option>
-        <option value="sold_asc">ขายได้: น้อย -> มาก</option>
+    <label>3. ขายได้
+      <select id="sortSold">
+        <option value="none">ไม่เรียง</option>
+        <option value="desc">มาก -> น้อย</option>
+        <option value="asc">น้อย -> มาก</option>
       </select>
     </label>
     <button type="button" class="secondary" id="btnResetSort" style="padding:8px 12px; font-size:13px;">ล้างการเรียง</button>
@@ -113,9 +101,9 @@
       let selectedRows = new Set();
 
       const grid = document.getElementById('productGrid');
-      const sort1El = document.getElementById('sort1');
-      const sort2El = document.getElementById('sort2');
-      const sort3El = document.getElementById('sort3');
+      const sortCommEl = document.getElementById('sortComm');
+      const sortPriceEl = document.getElementById('sortPrice');
+      const sortSoldEl = document.getElementById('sortSold');
       const btnResetSort = document.getElementById('btnResetSort');
       const btnImportCsv = document.getElementById('btnImportCsv');
       const csvInput = document.getElementById('csvInput');
@@ -151,28 +139,22 @@
         return isNaN(num) ? 0 : (num * mult);
       }
 
-      function getFieldNumericValue(item, field) {
-        if (field === 'comm') return parseThaiNumber(item.commission);
-        if (field === 'sold') return parseThaiNumber(item.sold);
-        if (field === 'price') return parseThaiNumber(item.price);
-        return 0;
-      }
-
       function getSortedItems() {
-        const rules = [sort1El.value, sort2El.value, sort3El.value]
-          .filter(function(v) { return v && v !== 'none'; });
+        const rules = [];
+        if (sortCommEl.value !== 'none') rules.push({ field: 'commission', dir: sortCommEl.value });
+        if (sortPriceEl.value !== 'none') rules.push({ field: 'price', dir: sortPriceEl.value });
+        if (sortSoldEl.value !== 'none') rules.push({ field: 'sold', dir: sortSoldEl.value });
+
         const arr = allItems.slice();
         if (!rules.length) return arr;
 
         arr.sort(function(a, b) {
           for (let i = 0; i < rules.length; i++) {
-            const parts = rules[i].split('_');
-            const field = parts[0];
-            const dir = parts[1];
-            const va = getFieldNumericValue(a, field);
-            const vb = getFieldNumericValue(b, field);
+            const rule = rules[i];
+            const va = parseThaiNumber(a[rule.field]);
+            const vb = parseThaiNumber(b[rule.field]);
             if (va !== vb) {
-              return dir === 'desc' ? (vb - va) : (va - vb);
+              return rule.dir === 'desc' ? (vb - va) : (va - vb);
             }
           }
           return (Number(a.row) || 0) - (Number(b.row) || 0);
@@ -427,14 +409,14 @@
         document.getElementById('selectedCount').innerText = String(selectedRows.size);
       }
 
-      [sort1El, sort2El, sort3El].forEach(function(el) {
+      [sortCommEl, sortPriceEl, sortSoldEl].forEach(function(el) {
         if (el) el.addEventListener('change', renderGrid);
       });
       if (btnResetSort) {
         btnResetSort.addEventListener('click', function() {
-          sort1El.value = 'none';
-          sort2El.value = 'none';
-          sort3El.value = 'none';
+          sortCommEl.value = 'none';
+          sortPriceEl.value = 'none';
+          sortSoldEl.value = 'none';
           renderGrid();
         });
       }
