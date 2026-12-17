@@ -94,12 +94,8 @@
 
       function formatRate(item) {
         const raw = String((item && (item.commissionRate || item.commRate || item.rate)) || '').trim();
-        if (raw && raw !== '-') {
-          return raw.indexOf('%') >= 0 ? raw : (raw + '%');
-        }
-        const commStr = String((item && item.commission) || '').trim();
-        const m = commStr.match(/(\d+(?:\.\d+)?)\s*%/);
-        return m ? (m[1] + '%') : '';
+        if (!raw || raw === '-') return '';
+        return raw.indexOf('%') >= 0 ? raw : (raw + '%');
       }
 
       function isCompleteItem(item) {
