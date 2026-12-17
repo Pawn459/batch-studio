@@ -51,6 +51,17 @@
   </div>
 
   <div class="controls">
+    <label>เรียงลำดับ:
+      <select id="sortBy">
+        <option value="default">ค่าเริ่มต้นจากชีต</option>
+        <option value="comm_desc">ค่าคอม: มาก -> น้อย</option>
+        <option value="comm_asc">ค่าคอม: น้อย -> มาก</option>
+        <option value="sold_desc">ขายได้: มาก -> น้อย</option>
+        <option value="sold_asc">ขายได้: น้อย -> มาก</option>
+        <option value="price_desc">ราคา: มาก -> น้อย</option>
+        <option value="price_asc">ราคา: น้อย -> มาก</option>
+      </select>
+    </label>
     <label>เพจเป้าหมาย:
       <select id="targetPage">
         <option value="ปั้นคลิป แปะลิงก์ ออโต้">ปั้นคลิป แปะลิงก์ ออโต้</option>
@@ -73,6 +84,7 @@
       let selectedRows = new Set();
 
       const grid = document.getElementById('productGrid');
+      const sortByEl = document.getElementById('sortBy');
       const btnImportCsv = document.getElementById('btnImportCsv');
       const csvInput = document.getElementById('csvInput');
       const btnCleanup = document.getElementById('btnCleanup');
@@ -90,6 +102,47 @@
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
+      }
+
+      function parseThaiNumber(val) {
+        let s = String(val || '').trim().toLowerCase();
+        if (!s || s === '-') return 0;
+        let mult = 1;
+        if (s.indexOf('แสน') >= 0) mult = 100000;
+        else if (s.indexOf('หมื่น') >= 0) mult = 10000;
+        else if (s.indexOf('พัน') >= 0 || s.indexOf('k') >= 0) mult = 1000;
+        else if (s.indexOf('m') >= 0) mult = 1000000;
+
+        const m = s.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+        if (!m) return 0;
+        const num = parseFloat(m[0]);
+        return isNaN(num) ? 0 : (num * mult);
+      }
+
+      function getSortedItems() {
+        const mode = sortByEl ? sortByEl.value : 'default';
+        const arr = allItems.slice();
+        if (mode === 'default') return arr;
+
+        arr.sort(function(a, b) {
+          let va = 0;
+          let vb = 0;
+          if (mode.indexOf('comm_') === 0) {
+            va = parseThaiNumber(a.commission);
+            vb = parseThaiNumber(b.commission);
+          } else if (mode.indexOf('sold_') === 0) {
+            va = parseThaiNumber(a.sold);
+            vb = parseThaiNumber(b.sold);
+          } else if (mode.indexOf('price_') === 0) {
+            va = parseThaiNumber(a.price);
+            vb = parseThaiNumber(b.price);
+          }
+          if (va !== vb) {
+            return mode.endsWith('_desc') ? (vb - va) : (va - vb);
+          }
+          return (Number(a.row) || 0) - (Number(b.row) || 0);
+        });
+        return arr;
       }
 
       function formatRate(item) {
@@ -276,7 +329,9 @@
           return;
         }
 
-        allItems.forEach(function(item) {
+        const displayItems = getSortedItems();
+
+        displayItems.forEach(function(item) {
           const isSelected = selectedRows.has(item.row);
           const badgeClass = item.status === 'รอโพสต์' ? 'queued' : (item.status === 'โพสต์แล้ว' ? 'done' : '');
           const card = document.createElement('div');
@@ -337,6 +392,7 @@
         document.getElementById('selectedCount').innerText = String(selectedRows.size);
       }
 
+      if (sortByEl) sortByEl.addEventListener('change', renderGrid);
       btnImportCsv.addEventListener('click', function() { csvInput.click(); });
       csvInput.addEventListener('change', function(ev) {
         const file = ev.target.files && ev.target.files[0];
