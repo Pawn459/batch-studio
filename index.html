@@ -28,7 +28,7 @@
     .meta-line { font-size: 13px; margin-bottom: 5px; line-height: 1.35; }
     .price-line { color: #4ade80; font-weight: bold; }
     .sold-line { color: #cbd5e1; }
-    .comm-line { background: #ea580c; color: #fff; padding: 4px 8px; border-radius: 6px; font-size: 12px; margin-top: 6px; display: inline-block; font-weight: bold; }
+    .comm-line { background: #ea580c; color: #fff; padding: 5px 8px; border-radius: 6px; font-size: 12px; margin-top: 6px; display: inline-block; font-weight: bold; }
     .checkbox { position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; accent-color: #f97316; }
     .status-box { grid-column: 1 / -1; background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; }
   </style>
@@ -91,10 +91,14 @@
           .replace(/'/g, '&#39;');
       }
 
-      function formatRate(rateVal) {
-        const raw = String(rateVal || '').trim();
-        if (!raw || raw === '-') return '';
-        return raw.indexOf('%') >= 0 ? raw : (raw + '%');
+      function formatRate(item) {
+        const raw = String((item && (item.commissionRate || item.commRate || item.rate)) || '').trim();
+        if (raw && raw !== '-') {
+          return raw.indexOf('%') >= 0 ? raw : (raw + '%');
+        }
+        const commStr = String((item && item.commission) || '').trim();
+        const m = commStr.match(/(\d+(?:\.\d+)?)\s*%/);
+        return m ? (m[1] + '%') : '';
       }
 
       function isCompleteItem(item) {
@@ -303,7 +307,7 @@
 
           const soldText = item.sold ? ('ขายไปแล้ว ' + escapeHtml(item.sold)) : 'ขายไปแล้ว -';
           const rateFormatted = formatRate(item.commissionRate);
-          const commText = 'ค่าคอมมิชชัน ' + escapeHtml(item.commission) + (rateFormatted ? (' (' + escapeHtml(rateFormatted) + ')') : '');
+          const commText = 'ค่าคอมมิชชัน ' + escapeHtml(item.commission) + (rateFormatted ? (' · ' + escapeHtml(rateFormatted)) : '');
 
           const body = document.createElement('div');
           body.className = 'card-body';
