@@ -91,6 +91,12 @@
           .replace(/'/g, '&#39;');
       }
 
+      function formatRate(rateVal) {
+        const raw = String(rateVal || '').trim();
+        if (!raw || raw === '-') return '';
+        return raw.indexOf('%') >= 0 ? raw : (raw + '%');
+      }
+
       function isCompleteItem(item) {
         if (!item || typeof item !== 'object') return false;
         const img = String(item.image || '').trim();
@@ -296,6 +302,8 @@
           });
 
           const soldText = item.sold ? ('ขายไปแล้ว ' + escapeHtml(item.sold)) : 'ขายไปแล้ว -';
+          const rateFormatted = formatRate(item.commissionRate);
+          const commText = 'ค่าคอมมิชชัน ' + escapeHtml(item.commission) + (rateFormatted ? (' (' + escapeHtml(rateFormatted) + ')') : '');
 
           const body = document.createElement('div');
           body.className = 'card-body';
@@ -303,7 +311,7 @@
             '<div class="title">' + escapeHtml(item.title) + '</div>' +
             '<div class="meta-line price-line">ราคาขาย ' + escapeHtml(item.price) + '</div>' +
             '<div class="meta-line sold-line">' + soldText + '</div>' +
-            '<div class="comm-line">ค่าคอมมิชชัน ' + escapeHtml(item.commission) + '</div>';
+            '<div class="comm-line">' + commText + '</div>';
 
           card.appendChild(cb);
           card.appendChild(badge);
