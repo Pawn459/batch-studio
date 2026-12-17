@@ -41,12 +41,12 @@
       <small style="color:#94a3b8;">นำเข้าไฟล์ CSV ➔ ดึงพรีวิวจากลิงก์ ➔ ติ๊กเลือกสินค้า ➔ ตั้งเวลา ➔ ส่งเข้าคิวให้ Make.com โพสต์อัตโนมัติ</small>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button class="import-btn" onclick="document.getElementById('csvInput').click()">📥 นำเข้าไฟล์ CSV</button>
-      <input type="file" id="csvInput" accept=".csv" style="display:none" onchange="uploadCSV(this.files[0])">
-      <button class="img-btn" onclick="fetchLinkPreviews()">🖼️ ดึงรูปจากลิงก์</button>
-      <button class="save-btn" onclick="saveFetchedImages()">💾 บันทึกรูปลงชีต</button>
-      <button class="secondary" onclick="selectAll()">เลือกทั้งหมด / ยกเลิก</button>
-      <button class="secondary" onclick="loadItems()">🔄 รีเฟรชข้อมูล</button>
+      <button type="button" class="import-btn" id="btnImportCsv">📥 นำเข้าไฟล์ CSV</button>
+      <input type="file" id="csvInput" accept=".csv,text/csv" style="display:none">
+      <button type="button" class="img-btn" onclick="fetchLinkPreviews()">🖼️ ดึงรูปจากลิงก์</button>
+      <button type="button" class="save-btn" onclick="saveFetchedImages()">💾 บันทึกรูปลงชีต</button>
+      <button type="button" class="secondary" onclick="selectAll()">เลือกทั้งหมด / ยกเลิก</button>
+      <button type="button" class="secondary" onclick="loadItems()">🔄 รีเฟรชข้อมูล</button>
     </div>
   </div>
 
@@ -59,7 +59,7 @@
     </label>
     <label>เริ่มเวลาโพสต์แรก: <input type="datetime-local" id="startTime"></label>
     <label>ห่างกัน (นาที): <input type="number" id="intervalMin" value="60" min="5" style="width:70px;"></label>
-    <button onclick="scheduleSelected()">📤 ส่งเข้าคิวโพสต์ (<span id="selectedCount">0</span> รายการ)</button>
+    <button type="button" onclick="scheduleSelected()">📤 ส่งเข้าคิวโพสต์ (<span id="selectedCount">0</span> รายการ)</button>
   </div>
 
   <div class="grid" id="productGrid">กำลังโหลดรายการสินค้าจาก Google Sheets...</div>
@@ -72,21 +72,45 @@
     const now = new Date(Date.now() + 10 * 60000 - (new Date().getTimezoneOffset() * 60000));
     document.getElementById('startTime').value = now.toISOString().slice(0, 16);
 
+    const btnImportCsv = document.getElementById('btnImportCsv');
+    const csvInput = document.getElementById('csvInput');
+
+    btnImportCsv.addEventListener('click', function() {
+      csvInput.click();
+    });
+
+    csvInput.addEventListener('change', function(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (file) uploadCSV(file);
+    });
+
     function uploadCSV(file) {
       if (!file) return;
       const grid = document.getElementById('productGrid');
-      grid.innerHTML = '⏳ กำลังอัปโหลดไฟล์ CSV เข้า Google Sheets...';
+      grid.innerHTML = '⏳ กำลังอ่านและอัปโหลดไฟล์ CSV (' + file.name + ') เข้า Google Sheets...';
+
       const reader = new FileReader();
+      reader.onerror = function() {
+        alert('❌ อ่านไฟล์ CSV ไม่สำเร็จครับ');
+        loadItems();
+      };
       reader.onload = async function(e) {
-        await fetch(WEB_APP_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'import_csv', csvText: e.target.result })
-        });
-        document.getElementById('csvInput').value = '';
-        alert('✅ นำเข้าไฟล์ CSV เรียบร้อย!');
-        setTimeout(loadItems, 1500);
+        try {
+          const csvText = String(e.target.result || '');
+          await fetch(WEB_APP_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'import_csv', csvText: csvText })
+          });
+          csvInput.value = '';
+          alert('✅ นำเข้าไฟล์ CSV เรียบร้อย!');
+          setTimeout(loadItems, 1500);
+        } catch (err) {
+          csvInput.value = '';
+          alert('❌ อัปโหลดไม่สำเร็จ: ' + err);
+          loadItems();
+        }
       };
       reader.readAsText(file, 'UTF-8');
     }
