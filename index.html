@@ -35,15 +35,15 @@
 
   <div class="header">
     <div>
-      <h2 style="margin:0;">🚀 คลังสินค้า Shopee (ระบบใหม่แยกเดี่ยว)</h2>
+      <h2 style="margin:0;">คลังสินค้า Shopee (ระบบใหม่แยกเดี่ยว)</h2>
       <small style="color:#94a3b8;">แสดงเฉพาะรายการที่มีครบ: รูปภาพ + ลิงก์สั้น + ค่าคอมมิชชัน</small>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="import-btn" id="btnImportCsv">📥 นำเข้าไฟล์ CSV</button>
+      <button type="button" class="import-btn" id="btnImportCsv">นำเข้าไฟล์ CSV</button>
       <input type="file" id="csvInput" accept=".csv,text/csv" style="display:none">
-      <button type="button" class="danger-btn" onclick="cleanupIncomplete()">🧹 ลบตัวไม่ครบออก</button>
-      <button type="button" class="secondary" onclick="selectAll()">เลือกทั้งหมด / ยกเลิก</button>
-      <button type="button" class="secondary" onclick="loadItems()">🔄 รีเฟรชข้อมูล</button>
+      <button type="button" class="danger-btn" id="btnCleanup">ลบตัวไม่ครบออก</button>
+      <button type="button" class="secondary" id="btnSelectAll">เลือกทั้งหมด / ยกเลิก</button>
+      <button type="button" class="secondary" id="btnRefresh">รีเฟรชข้อมูล</button>
     </div>
   </div>
 
@@ -56,7 +56,7 @@
     </label>
     <label>เริ่มเวลาโพสต์แรก: <input type="datetime-local" id="startTime"></label>
     <label>ห่างกัน (นาที): <input type="number" id="intervalMin" value="60" min="5" style="width:70px;"></label>
-    <button type="button" onclick="scheduleSelected()">📤 ส่งเข้าคิวโพสต์ (<span id="selectedCount">0</span> รายการ)</button>
+    <button type="button" id="btnSchedule">ส่งเข้าคิวโพสต์ (<span id="selectedCount">0</span> รายการ)</button>
   </div>
 
   <div class="grid" id="productGrid">
@@ -64,206 +64,264 @@
   </div>
 
   <script>
-    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwA-2lw3VBKGt6Aa4U7BxHEQ3-Rm9e7RF_2qBxELm-6kFCBew8HK2gXXr_cl8pjAL552Q/exec';
-    let allItems = [];
-    let selectedRows = new Set();
+    (function() {
+      const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwA-2lw3VBKGt6Aa4U7BxHEQ3-Rm9e7RF_2qBxELm-6kFCBew8HK2gXXr_cl8pjAL552Q/exec';
+      let allItems = [];
+      let selectedRows = new Set();
 
-    const now = new Date(Date.now() + 10 * 60000 - (new Date().getTimezoneOffset() * 60000));
-    document.getElementById('startTime').value = now.toISOString().slice(0, 16);
-
-    const btnImportCsv = document.getElementById('btnImportCsv');
-    const csvInput = document.getElementById('csvInput');
-
-    btnImportCsv.addEventListener('click', function() {
-      csvInput.click();
-    });
-
-    csvInput.addEventListener('change', function(ev) {
-      const file = ev.target.files && ev.target.files[0];
-      if (file) uploadCSV(file);
-    });
-
-    function isCompleteItem(item) {
-      const img = String(item.image || '').trim();
-      const link = String(item.link || '').trim();
-      const comm = String(item.commission || '').trim();
-      const hasImg = /^https?:\/\//i.test(img) && !/label_xtra|xtra_inner|\.svg(\?|$)/i.test(img);
-      const hasLink = /^https?:\/\//i.test(link);
-      const hasComm = !!comm && comm !== '-' && comm !== '0' && comm !== '฿0' && comm !== '฿0.00' && /\d/.test(comm);
-      return hasImg && hasLink && hasComm;
-    }
-
-    function toProxyImageUrl(url) {
-      const clean = String(url || '').replace(/^https?:\/\//i, '');
-      return 'https://images.weserv.nl/?url=' + encodeURIComponent(clean) + '&w=400&h=400&fit=cover';
-    }
-
-    function uploadCSV(file) {
-      if (!file) return;
       const grid = document.getElementById('productGrid');
-      grid.innerHTML = '<div class="status-box">⏳ กำลังอัปโหลดไฟล์ CSV (' + file.name + ') เข้า Google Sheets...</div>';
+      const btnImportCsv = document.getElementById('btnImportCsv');
+      const csvInput = document.getElementById('csvInput');
+      const btnCleanup = document.getElementById('btnCleanup');
+      const btnSelectAll = document.getElementById('btnSelectAll');
+      const btnRefresh = document.getElementById('btnRefresh');
+      const btnSchedule = document.getElementById('btnSchedule');
 
-      const reader = new FileReader();
-      reader.onerror = function() {
-        alert('❌ อ่านไฟล์ CSV ไม่สำเร็จครับ');
-        loadItems();
-      };
-      reader.onload = async function(e) {
-        try {
-          const csvText = String(e.target.result || '');
-          await fetch(WEB_APP_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'import_csv', csvText: csvText })
-          });
-          csvInput.value = '';
-          alert('✅ นำเข้าไฟล์ CSV และคัดกรองรายการไม่ครบเรียบร้อย!');
-          setTimeout(loadItems, 1500);
-        } catch (err) {
-          csvInput.value = '';
-          alert('❌ อัปโหลดไม่สำเร็จ: ' + err);
-          loadItems();
-        }
-      };
-      reader.readAsText(file, 'UTF-8');
-    }
+      const now = new Date(Date.now() + 10 * 60000 - (new Date().getTimezoneOffset() * 60000));
+      document.getElementById('startTime').value = now.toISOString().slice(0, 16);
 
-    async function cleanupIncomplete() {
-      await fetch(WEB_APP_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'cleanup_incomplete' })
-      });
-      alert('🧹 ลบแถวที่ไม่มีลิงก์รูป ไม่มีค่าคอม หรือไม่มีลิงก์สั้นออกจากชีตแล้วครับ');
-      setTimeout(loadItems, 1500);
-    }
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
 
-    async function loadItems() {
-      const grid = document.getElementById('productGrid');
-      grid.innerHTML = '<div class="status-box">⏳ กำลังโหลดข้อมูลจาก Google Sheets...</div>';
+      function isCompleteItem(item) {
+        if (!item || typeof item !== 'object') return false;
+        const img = String(item.image || '').trim();
+        const link = String(item.link || '').trim();
+        const comm = String(item.commission || '').trim();
+        const hasImg = /^https?:\/\//i.test(img) && !/label_xtra|xtra_inner|\.svg(\?|$)/i.test(img);
+        const hasLink = /^https?:\/\//i.test(link);
+        const hasComm = !!comm && comm !== '-' && comm !== '0' && comm !== '฿0' && comm !== '฿0.00' && /\d/.test(comm);
+        return hasImg && hasLink && hasComm;
+      }
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
+      function toProxyImageUrl(url) {
+        const clean = String(url || '').replace(/^https?:\/\//i, '');
+        return 'https://images.weserv.nl/?url=' + encodeURIComponent(clean) + '&w=400&h=400&fit=cover';
+      }
 
-      try {
-        const res = await fetch(WEB_APP_URL + (WEB_APP_URL.includes('?') ? '&' : '?') + 't=' + Date.now(), {
-          signal: controller.signal,
-          cache: 'no-store'
+      function setStatusMessage(htmlMsg) {
+        grid.innerHTML = '<div class="status-box">' + htmlMsg + '</div>';
+      }
+
+      async function postAction(payload) {
+        await fetch(WEB_APP_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
         });
-        clearTimeout(timer);
+      }
 
-        const text = await res.text();
-        let rawItems;
+      function uploadCSV(file) {
+        if (!file) return;
+        setStatusMessage('กำลังอัปโหลดไฟล์ CSV (' + escapeHtml(file.name) + ') เข้า Google Sheets...');
+
+        const reader = new FileReader();
+        reader.onerror = function() {
+          alert('อ่านไฟล์ CSV ไม่สำเร็จครับ');
+          loadItems();
+        };
+        reader.onload = async function(e) {
+          try {
+            const csvText = String(e.target.result || '');
+            await postAction({ action: 'import_csv', csvText: csvText });
+            csvInput.value = '';
+            alert('นำเข้าไฟล์ CSV และคัดกรองรายการไม่ครบเรียบร้อย!');
+            setTimeout(loadItems, 1500);
+          } catch (err) {
+            csvInput.value = '';
+            alert('อัปโหลดไม่สำเร็จ: ' + err);
+            loadItems();
+          }
+        };
+        reader.readAsText(file, 'UTF-8');
+      }
+
+      async function cleanupIncomplete() {
+        setStatusMessage('กำลังลบแถวที่ไม่มีลิงก์รูป ไม่มีค่าคอม หรือไม่มีลิงก์สั้นออกจากชีต...');
+        await postAction({ action: 'cleanup_incomplete' });
+        alert('ลบแถวที่ไม่มีลิงก์รูป ไม่มีค่าคอม หรือไม่มีลิงก์สั้นออกจากชีตแล้วครับ');
+        setTimeout(loadItems, 1500);
+      }
+
+      async function loadItems() {
+        setStatusMessage('กำลังโหลดข้อมูลจาก Google Sheets...');
+
+        const controller = new AbortController();
+        const timer = setTimeout(function() { controller.abort(); }, 8000);
+
         try {
-          rawItems = JSON.parse(text);
-        } catch (parseErr) {
-          grid.innerHTML = '<div class="status-box">❌ ข้อมูลจาก Web App ไม่ใช่ JSON (อาจยังไม่ได้ Deploy เวอร์ชันใหม่หรือติดหน้าสิทธิ์)<br><small style="color:#94a3b8;">' + String(text).slice(0, 200) + '</small><br><br><button type="button" onclick="loadItems()">🔄 ลองโหลดใหม่</button></div>';
-          return;
-        }
+          const sep = WEB_APP_URL.indexOf('?') >= 0 ? '&' : '?';
+          const res = await fetch(WEB_APP_URL + sep + 't=' + Date.now(), {
+            signal: controller.signal,
+            cache: 'no-store'
+          });
+          clearTimeout(timer);
 
-        if (rawItems && rawItems.error) {
-          grid.innerHTML = '<div class="status-box">❌ Apps Script แจ้ง Error: ' + rawItems.error + '<br><br><button type="button" onclick="loadItems()">🔄 ลองโหลดใหม่</button></div>';
-          return;
-        }
+          const text = await res.text();
+          let rawItems;
+          try {
+            rawItems = JSON.parse(text);
+          } catch (parseErr) {
+            setStatusMessage(
+              'ข้อมูลจาก Web App ไม่ใช่ JSON (อาจยังไม่ได้ Deploy เวอร์ชันใหม่หรือติดหน้าสิทธิ์)<br>' +
+              '<small style="color:#94a3b8;">' + escapeHtml(String(text).slice(0, 220)) + '</small><br><br>' +
+              '<button type="button" id="btnRetryLoad">ลองโหลดใหม่</button>'
+            );
+            const retryBtn = document.getElementById('btnRetryLoad');
+            if (retryBtn) retryBtn.addEventListener('click', loadItems);
+            return;
+          }
 
-        allItems = Array.isArray(rawItems) ? rawItems.filter(isCompleteItem) : [];
-        selectedRows = new Set(Array.from(selectedRows).filter(r => allItems.some(it => it.row === r)));
+          if (rawItems && rawItems.error) {
+            setStatusMessage(
+              'Apps Script แจ้ง Error: ' + escapeHtml(rawItems.error) + '<br><br>' +
+              '<button type="button" id="btnRetryLoad">ลองโหลดใหม่</button>'
+            );
+            const retryBtn = document.getElementById('btnRetryLoad');
+            if (retryBtn) retryBtn.addEventListener('click', loadItems);
+            return;
+          }
+
+          allItems = Array.isArray(rawItems) ? rawItems.filter(isCompleteItem) : [];
+          selectedRows = new Set(Array.from(selectedRows).filter(function(r) {
+            return allItems.some(function(it) { return it.row === r; });
+          }));
+          renderGrid();
+        } catch (e) {
+          clearTimeout(timer);
+          const msg = (e && e.name === 'AbortError')
+            ? 'โหลดเกิน 8 วินาที (เช็กการ Deploy เวอร์ชันใหม่ใน Apps Script หรือจำนวนแถวในชีต)'
+            : ('โหลดข้อมูลไม่สำเร็จ: ' + escapeHtml(e && e.message ? e.message : e));
+          setStatusMessage(
+            msg + '<br><br><button type="button" id="btnRetryLoad">ลองโหลดใหม่</button>'
+          );
+          const retryBtn = document.getElementById('btnRetryLoad');
+          if (retryBtn) retryBtn.addEventListener('click', loadItems);
+        }
+      }
+
+      function toggleSelect(row) {
+        if (selectedRows.has(row)) selectedRows.delete(row);
+        else selectedRows.add(row);
         renderGrid();
-      } catch (e) {
-        clearTimeout(timer);
-        const msg = (e && e.name === 'AbortError')
-          ? 'โหลดเกิน 8 วินาที (เช็กการ Deploy เวอร์ชันใหม่ใน Apps Script หรือจำนวนแถวในชีต)'
-          : ('โหลดข้อมูลไม่สำเร็จ: ' + (e && e.message ? e.message : e));
-        grid.innerHTML = '<div class="status-box">❌ ' + msg + '<br><br><button type="button" onclick="loadItems()">🔄 ลองโหลดใหม่</button></div>';
       }
-    }
 
-    function handleImgError(imgEl, originalSrc) {
-      if (!imgEl.dataset.retried && originalSrc && originalSrc.indexOf('images.weserv.nl') === -1) {
-        imgEl.dataset.retried = '1';
-        imgEl.src = toProxyImageUrl(originalSrc);
-        return;
+      function selectAll() {
+        if (allItems.length > 0 && selectedRows.size === allItems.length) {
+          selectedRows.clear();
+        } else {
+          selectedRows.clear();
+          allItems.forEach(function(i) { selectedRows.add(i.row); });
+        }
+        renderGrid();
       }
-      const cardEl = imgEl.closest('.card');
-      if (cardEl) cardEl.remove();
-    }
 
-    function renderGrid() {
-      const grid = document.getElementById('productGrid');
-      grid.innerHTML = '';
-      if (!allItems.length) {
-        grid.innerHTML = '<div class="status-box">ไม่มีรายการที่มีครบทั้งลิงก์รูป ลิงก์สั้น และค่าคอมมิชชันครับ<br><br><button type="button" class="secondary" onclick="loadItems()">🔄 รีเฟรชข้อมูล</button></div>';
-        document.getElementById('selectedCount').innerText = '0';
-        return;
+      async function scheduleSelected() {
+        if (!selectedRows.size) return alert('กรุณาติ๊กเลือกสินค้าอย่างน้อย 1 รายการครับ');
+        const startVal = document.getElementById('startTime').value;
+        const interval = parseInt(document.getElementById('intervalMin').value, 10) || 60;
+        const targetPage = document.getElementById('targetPage').value;
+        if (!startVal) return alert('กรุณาระบุเวลาเริ่มต้นครับ');
+
+        const currentTime = new Date(startVal).getTime();
+        const updates = Array.from(selectedRows).map(function(row, idx) {
+          const dt = new Date(currentTime + (idx * interval * 60000));
+          const formatted = dt.getFullYear() + '-' +
+            String(dt.getMonth() + 1).padStart(2, '0') + '-' +
+            String(dt.getDate()).padStart(2, '0') + ' ' +
+            String(dt.getHours()).padStart(2, '0') + ':' +
+            String(dt.getMinutes()).padStart(2, '0');
+          return { row: row, postTime: formatted, targetPage: targetPage };
+        });
+
+        await postAction({ action: 'schedule_batch', updates: updates });
+        alert('ส่งเข้าคิวโพสต์เรียบร้อย ' + updates.length + ' รายการ!');
+        selectedRows.clear();
+        setTimeout(loadItems, 1500);
       }
-      allItems.forEach(item => {
-        const isSelected = selectedRows.has(item.row);
-        const badgeClass = item.status === 'รอโพสต์' ? 'queued' : (item.status === 'โพสต์แล้ว' ? 'done' : '');
-        const safeSrc = String(item.image || '').replace(/"/g, '&quot;');
-        const imgTag = `<img src="${safeSrc}" referrerpolicy="no-referrer" onerror="handleImgError(this, '${safeSrc}')">`;
-        const card = document.createElement('div');
-        card.className = 'card' + (isSelected ? ' selected' : '');
-        card.onclick = () => toggleSelect(item.row);
-        card.innerHTML = `
-          <input type="checkbox" class="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleSelect(${item.row})">
-          <span class="badge ${badgeClass}">${item.status || 'ยังไม่เคยสร้าง'}</span>
-          ${imgTag}
-          <div class="card-body">
-            <div class="title">${item.title}</div>
-            <div class="price">${item.price}</div>
-            <div class="comm">${item.commission}</div>
-          </div>
-        `;
-        grid.appendChild(card);
+
+      function renderGrid() {
+        grid.innerHTML = '';
+        if (!allItems.length) {
+          setStatusMessage(
+            'ไม่มีรายการที่มีครบทั้งลิงก์รูป ลิงก์สั้น และค่าคอมมิชชันครับ<br><br>' +
+            '<button type="button" class="secondary" id="btnEmptyRefresh">รีเฟรชข้อมูล</button>'
+          );
+          const emptyBtn = document.getElementById('btnEmptyRefresh');
+          if (emptyBtn) emptyBtn.addEventListener('click', loadItems);
+          document.getElementById('selectedCount').innerText = '0';
+          return;
+        }
+
+        allItems.forEach(function(item) {
+          const isSelected = selectedRows.has(item.row);
+          const badgeClass = item.status === 'รอโพสต์' ? 'queued' : (item.status === 'โพสต์แล้ว' ? 'done' : '');
+          const card = document.createElement('div');
+          card.className = 'card' + (isSelected ? ' selected' : '');
+          card.addEventListener('click', function() { toggleSelect(item.row); });
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.className = 'checkbox';
+          cb.checked = isSelected;
+          cb.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            toggleSelect(item.row);
+          });
+
+          const badge = document.createElement('span');
+          badge.className = 'badge ' + badgeClass;
+          badge.textContent = item.status || 'ยังไม่เคยสร้าง';
+
+          const img = document.createElement('img');
+          img.src = String(item.image || '').trim();
+          img.referrerPolicy = 'no-referrer';
+          img.alt = String(item.title || '');
+          img.addEventListener('error', function() {
+            if (!img.dataset.retried && img.src && img.src.indexOf('images.weserv.nl') === -1) {
+              img.dataset.retried = '1';
+              img.src = toProxyImageUrl(img.src);
+              return;
+            }
+            if (card && card.parentNode) card.parentNode.removeChild(card);
+          });
+
+          const body = document.createElement('div');
+          body.className = 'card-body';
+          body.innerHTML =
+            '<div class="title">' + escapeHtml(item.title) + '</div>' +
+            '<div class="price">' + escapeHtml(item.price) + '</div>' +
+            '<div class="comm">' + escapeHtml(item.commission) + '</div>';
+
+          card.appendChild(cb);
+          card.appendChild(badge);
+          card.appendChild(img);
+          card.appendChild(body);
+          grid.appendChild(card);
+        });
+
+        document.getElementById('selectedCount').innerText = String(selectedRows.size);
+      }
+
+      btnImportCsv.addEventListener('click', function() { csvInput.click(); });
+      csvInput.addEventListener('change', function(ev) {
+        const file = ev.target.files && ev.target.files[0];
+        if (file) uploadCSV(file);
       });
-      document.getElementById('selectedCount').innerText = selectedRows.size;
-    }
+      btnCleanup.addEventListener('click', cleanupIncomplete);
+      btnSelectAll.addEventListener('click', selectAll);
+      btnRefresh.addEventListener('click', loadItems);
+      btnSchedule.addEventListener('click', scheduleSelected);
 
-    function toggleSelect(row) {
-      if (selectedRows.has(row)) selectedRows.delete(row);
-      else selectedRows.add(row);
-      renderGrid();
-    }
-
-    function selectAll() {
-      if (selectedRows.size === allItems.length) selectedRows.clear();
-      else allItems.forEach(i => selectedRows.add(i.row));
-      renderGrid();
-    }
-
-    async function scheduleSelected() {
-      if (!selectedRows.size) return alert('กรุณาติ๊กเลือกสินค้าอย่างน้อย 1 รายการครับ');
-      const startVal = document.getElementById('startTime').value;
-      const interval = parseInt(document.getElementById('intervalMin').value) || 60;
-      const targetPage = document.getElementById('targetPage').value;
-      if (!startVal) return alert('กรุณาระบุเวลาเริ่มต้นครับ');
-
-      let currentTime = new Date(startVal).getTime();
-      const updates = Array.from(selectedRows).map((row, idx) => {
-        const dt = new Date(currentTime + (idx * interval * 60000));
-        const formatted = dt.getFullYear() + '-' +
-          String(dt.getMonth() + 1).padStart(2, '0') + '-' +
-          String(dt.getDate()).padStart(2, '0') + ' ' +
-          String(dt.getHours()).padStart(2, '0') + ':' +
-          String(dt.getMinutes()).padStart(2, '0');
-        return { row, postTime: formatted, targetPage };
-      });
-
-      await fetch(WEB_APP_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'schedule_batch', updates })
-      });
-
-      alert(`✅ ส่งเข้าคิวโพสต์เรียบร้อย ${updates.length} รายการ!`);
-      selectedRows.clear();
-      setTimeout(loadItems, 1500);
-    }
-
-    loadItems();
+      loadItems();
+    })();
   </script>
 </body>
 </html>
