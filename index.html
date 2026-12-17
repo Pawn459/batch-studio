@@ -87,6 +87,13 @@
         <option value="asc">น้อย -> มาก</option>
       </select>
     </label>
+    <label>4. % ค่าคอม
+      <select id="sortRate">
+        <option value="none">ไม่เรียง</option>
+        <option value="desc">มาก -> น้อย</option>
+        <option value="asc">น้อย -> มาก</option>
+      </select>
+    </label>
     <button type="button" class="secondary" id="btnResetSort" style="padding:8px 12px; font-size:13px;">ล้างการเรียง</button>
   </div>
 
@@ -104,6 +111,7 @@
       const sortCommEl = document.getElementById('sortComm');
       const sortPriceEl = document.getElementById('sortPrice');
       const sortSoldEl = document.getElementById('sortSold');
+      const sortRateEl = document.getElementById('sortRate');
       const btnResetSort = document.getElementById('btnResetSort');
       const btnImportCsv = document.getElementById('btnImportCsv');
       const csvInput = document.getElementById('csvInput');
@@ -139,11 +147,29 @@
         return isNaN(num) ? 0 : (num * mult);
       }
 
+      function getRateNumeric(item) {
+        const raw = String((item && (item.commissionRate || item.commRate || item.rate)) || '').trim();
+        if (!raw || raw === '-') return 0;
+        const hasPercent = raw.indexOf('%') >= 0;
+        const num = parseFloat(raw.replace(/[^\d.-]/g, ''));
+        if (isNaN(num)) return 0;
+        return (!hasPercent && num > 0 && num < 1) ? Number((num * 100).toFixed(2)) : num;
+      }
+
+      function getSortValue(item, type) {
+        if (type === 'commission') return parseThaiNumber(item.commission);
+        if (type === 'price') return parseThaiNumber(item.price);
+        if (type === 'sold') return parseThaiNumber(item.sold);
+        if (type === 'rate') return getRateNumeric(item);
+        return 0;
+      }
+
       function getSortedItems() {
         const rules = [];
-        if (sortCommEl.value !== 'none') rules.push({ field: 'commission', dir: sortCommEl.value });
-        if (sortPriceEl.value !== 'none') rules.push({ field: 'price', dir: sortPriceEl.value });
-        if (sortSoldEl.value !== 'none') rules.push({ field: 'sold', dir: sortSoldEl.value });
+        if (sortCommEl.value !== 'none') rules.push({ type: 'commission', dir: sortCommEl.value });
+        if (sortPriceEl.value !== 'none') rules.push({ type: 'price', dir: sortPriceEl.value });
+        if (sortSoldEl.value !== 'none') rules.push({ type: 'sold', dir: sortSoldEl.value });
+        if (sortRateEl.value !== 'none') rules.push({ type: 'rate', dir: sortRateEl.value });
 
         const arr = allItems.slice();
         if (!rules.length) return arr;
@@ -151,8 +177,8 @@
         arr.sort(function(a, b) {
           for (let i = 0; i < rules.length; i++) {
             const rule = rules[i];
-            const va = parseThaiNumber(a[rule.field]);
-            const vb = parseThaiNumber(b[rule.field]);
+            const va = getSortValue(a, rule.type);
+            const vb = getSortValue(b, rule.type);
             if (va !== vb) {
               return rule.dir === 'desc' ? (vb - va) : (va - vb);
             }
@@ -409,7 +435,7 @@
         document.getElementById('selectedCount').innerText = String(selectedRows.size);
       }
 
-      [sortCommEl, sortPriceEl, sortSoldEl].forEach(function(el) {
+      [sortCommEl, sortPriceEl, sortSoldEl, sortRateEl].forEach(function(el) {
         if (el) el.addEventListener('change', renderGrid);
       });
       if (btnResetSort) {
@@ -417,6 +443,7 @@
           sortCommEl.value = 'none';
           sortPriceEl.value = 'none';
           sortSoldEl.value = 'none';
+          sortRateEl.value = 'none';
           renderGrid();
         });
       }
