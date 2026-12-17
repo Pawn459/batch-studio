@@ -84,6 +84,20 @@
       if (file) uploadCSV(file);
     });
 
+    function getAnyLinkFromItem(item) {
+      const candidates = [item.link, item.productLink, item.offerLink, item.shortLink, item.image];
+      for (let i = 0; i < candidates.length; i++) {
+        const val = String(candidates[i] || '').trim();
+        if (val.startsWith('http')) return val;
+      }
+      return '';
+    }
+
+    function toProxyImageUrl(url) {
+      const clean = String(url || '').replace(/^https?:\/\//i, '');
+      return 'https://images.weserv.nl/?url=' + encodeURIComponent(clean) + '&w=400&h=400&fit=cover';
+    }
+
     function uploadCSV(file) {
       if (!file) return;
       const grid = document.getElementById('productGrid');
@@ -116,26 +130,36 @@
     }
 
     async function fetchLinkPreviews() {
-      const targets = allItems.filter(it => (!it.image || !String(it.image).startsWith('http')) && it.link && String(it.link).startsWith('http'));
+      const targets = allItems.filter(it => getAnyLinkFromItem(it) !== '');
       if (!targets.length) {
-        return alert('ไม่มีรายการที่รอหรือมีลิงก์สำหรับดึงพรีวิวครับ');
+        return alert('ไม่พบลิงก์ในแถวสินค้าสำหรับดึงรูปครับ');
       }
 
       let foundCount = 0;
       for (let i = 0; i < targets.length; i++) {
         const item = targets[i];
+        const anyUrl = getAnyLinkFromItem(item);
         try {
-          const resp = await fetch('https://api.microlink.io/?url=' + encodeURIComponent(item.link));
+          const resp = await fetch('https://api.microlink.io/?url=' + encodeURIComponent(anyUrl));
           const json = await resp.json();
-          const imgUrl = json && json.data && json.data.image && json.data.image.url ? json.data.image.url : '';
-          if (imgUrl) {
-            item.image = imgUrl;
+          const rawImg = json && json.data && json.data.image && json.data.image.url ? json.data.image.url : '';
+          if (rawImg) {
+            item.image = rawImg;
+            foundCount++;
+            renderGrid();
+          } else if (String(item.image || '').startsWith('http')) {
+            item.image = toProxyImageUrl(item.image);
             foundCount++;
             renderGrid();
           }
-        } catch (e) {}
+        } catch (e) {
+          if (String(item.image || '').startsWith('http')) {
+            item.image = toProxyImageUrl(item.image);
+            renderGrid();
+          }
+        }
       }
-      alert(`🖼️ ดึงรูปพรีวิวสำเร็จ ${foundCount} รายการ (กด "บันทึกรูปลงชีต" เพื่อเก็บถาวรครับ)`);
+      alert(`🖼️ ประมวลผลลิงก์สำเร็จ ${foundCount} รายการ (กด "บันทึกรูปลงชีต" เพื่อเก็บถาวรครับ)`);
     }
 
     async function saveFetchedImages() {
@@ -166,6 +190,15 @@
       }
     }
 
+    function handleImgError(imgEl, originalSrc) {
+      if (!imgEl.dataset.retried && originalSrc && originalSrc.indexOf('images.weserv.nl') === -1) {
+        imgEl.dataset.retried = '1';
+        imgEl.src = toProxyImageUrl(originalSrc);
+        return;
+      }
+      imgEl.outerHTML = '<div class="no-img">โหลดรูปไม่ได้</div>';
+    }
+
     function renderGrid() {
       const grid = document.getElementById('productGrid');
       grid.innerHTML = '';
@@ -173,8 +206,9 @@
         const isSelected = selectedRows.has(item.row);
         const badgeClass = item.status === 'รอโพสต์' ? 'queued' : (item.status === 'โพสต์แล้ว' ? 'done' : '');
         const hasImg = item.image && String(item.image).startsWith('http');
+        const safeSrc = String(item.image || '').replace(/"/g, '&quot;');
         const imgTag = hasImg
-          ? `<img src="${item.image}" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=\\'no-img\\'>โหลดรูปไม่ได้</div>'">`
+          ? `<img src="${safeSrc}" referrerpolicy="no-referrer" onerror="handleImgError(this, '${safeSrc}')">`
           : `<div class="no-img">ไม่มีลิงก์รูป</div>`;
         const card = document.createElement('div');
         card.className = 'card' + (isSelected ? ' selected' : '');
