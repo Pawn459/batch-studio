@@ -7,7 +7,9 @@
   <style>
     body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
     .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 24px; border-radius: 12px; margin-bottom: 20px; gap: 12px; }
-    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #1e293b; padding: 16px 24px; border-radius: 12px; margin-bottom: 20px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #1e293b; padding: 16px 24px; border-radius: 12px; margin-bottom: 12px; }
+    .sort-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #1e293b; padding: 12px 24px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #334155; }
+    .sort-label { font-size: 13px; color: #94a3b8; font-weight: bold; }
     input, select, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 14px; }
     button { background: #f97316; border: none; font-weight: bold; cursor: pointer; transition: 0.2s; }
     button:hover { background: #ea580c; }
@@ -51,17 +53,6 @@
   </div>
 
   <div class="controls">
-    <label>เรียงลำดับ:
-      <select id="sortBy">
-        <option value="default">ค่าเริ่มต้นจากชีต</option>
-        <option value="comm_desc">ค่าคอม: มาก -> น้อย</option>
-        <option value="comm_asc">ค่าคอม: น้อย -> มาก</option>
-        <option value="sold_desc">ขายได้: มาก -> น้อย</option>
-        <option value="sold_asc">ขายได้: น้อย -> มาก</option>
-        <option value="price_desc">ราคา: มาก -> น้อย</option>
-        <option value="price_asc">ราคา: น้อย -> มาก</option>
-      </select>
-    </label>
     <label>เพจเป้าหมาย:
       <select id="targetPage">
         <option value="ปั้นคลิป แปะลิงก์ ออโต้">ปั้นคลิป แปะลิงก์ ออโต้</option>
@@ -71,6 +62,44 @@
     <label>เริ่มเวลาโพสต์แรก: <input type="datetime-local" id="startTime"></label>
     <label>ห่างกัน (นาที): <input type="number" id="intervalMin" value="60" min="5" style="width:70px;"></label>
     <button type="button" id="btnSchedule">ส่งเข้าคิวโพสต์ (<span id="selectedCount">0</span> รายการ)</button>
+  </div>
+
+  <div class="sort-bar">
+    <span class="sort-label">เรียงลำดับผสม:</span>
+    <label>1.
+      <select id="sort1">
+        <option value="none">ค่าเริ่มต้นจากชีต</option>
+        <option value="comm_desc">ค่าคอม: มาก -> น้อย</option>
+        <option value="comm_asc">ค่าคอม: น้อย -> มาก</option>
+        <option value="price_desc">ราคา: มาก -> น้อย</option>
+        <option value="price_asc">ราคา: น้อย -> มาก</option>
+        <option value="sold_desc">ขายได้: มาก -> น้อย</option>
+        <option value="sold_asc">ขายได้: น้อย -> มาก</option>
+      </select>
+    </label>
+    <label>2.
+      <select id="sort2">
+        <option value="none">-- ไม่ใช้ --</option>
+        <option value="comm_desc">ค่าคอม: มาก -> น้อย</option>
+        <option value="comm_asc">ค่าคอม: น้อย -> มาก</option>
+        <option value="price_desc">ราคา: มาก -> น้อย</option>
+        <option value="price_asc">ราคา: น้อย -> มาก</option>
+        <option value="sold_desc">ขายได้: มาก -> น้อย</option>
+        <option value="sold_asc">ขายได้: น้อย -> มาก</option>
+      </select>
+    </label>
+    <label>3.
+      <select id="sort3">
+        <option value="none">-- ไม่ใช้ --</option>
+        <option value="comm_desc">ค่าคอม: มาก -> น้อย</option>
+        <option value="comm_asc">ค่าคอม: น้อย -> มาก</option>
+        <option value="price_desc">ราคา: มาก -> น้อย</option>
+        <option value="price_asc">ราคา: น้อย -> มาก</option>
+        <option value="sold_desc">ขายได้: มาก -> น้อย</option>
+        <option value="sold_asc">ขายได้: น้อย -> มาก</option>
+      </select>
+    </label>
+    <button type="button" class="secondary" id="btnResetSort" style="padding:8px 12px; font-size:13px;">ล้างการเรียง</button>
   </div>
 
   <div class="grid" id="productGrid">
@@ -84,7 +113,10 @@
       let selectedRows = new Set();
 
       const grid = document.getElementById('productGrid');
-      const sortByEl = document.getElementById('sortBy');
+      const sort1El = document.getElementById('sort1');
+      const sort2El = document.getElementById('sort2');
+      const sort3El = document.getElementById('sort3');
+      const btnResetSort = document.getElementById('btnResetSort');
       const btnImportCsv = document.getElementById('btnImportCsv');
       const csvInput = document.getElementById('csvInput');
       const btnCleanup = document.getElementById('btnCleanup');
@@ -119,26 +151,29 @@
         return isNaN(num) ? 0 : (num * mult);
       }
 
+      function getFieldNumericValue(item, field) {
+        if (field === 'comm') return parseThaiNumber(item.commission);
+        if (field === 'sold') return parseThaiNumber(item.sold);
+        if (field === 'price') return parseThaiNumber(item.price);
+        return 0;
+      }
+
       function getSortedItems() {
-        const mode = sortByEl ? sortByEl.value : 'default';
+        const rules = [sort1El.value, sort2El.value, sort3El.value]
+          .filter(function(v) { return v && v !== 'none'; });
         const arr = allItems.slice();
-        if (mode === 'default') return arr;
+        if (!rules.length) return arr;
 
         arr.sort(function(a, b) {
-          let va = 0;
-          let vb = 0;
-          if (mode.indexOf('comm_') === 0) {
-            va = parseThaiNumber(a.commission);
-            vb = parseThaiNumber(b.commission);
-          } else if (mode.indexOf('sold_') === 0) {
-            va = parseThaiNumber(a.sold);
-            vb = parseThaiNumber(b.sold);
-          } else if (mode.indexOf('price_') === 0) {
-            va = parseThaiNumber(a.price);
-            vb = parseThaiNumber(b.price);
-          }
-          if (va !== vb) {
-            return mode.endsWith('_desc') ? (vb - va) : (va - vb);
+          for (let i = 0; i < rules.length; i++) {
+            const parts = rules[i].split('_');
+            const field = parts[0];
+            const dir = parts[1];
+            const va = getFieldNumericValue(a, field);
+            const vb = getFieldNumericValue(b, field);
+            if (va !== vb) {
+              return dir === 'desc' ? (vb - va) : (va - vb);
+            }
           }
           return (Number(a.row) || 0) - (Number(b.row) || 0);
         });
@@ -392,7 +427,17 @@
         document.getElementById('selectedCount').innerText = String(selectedRows.size);
       }
 
-      if (sortByEl) sortByEl.addEventListener('change', renderGrid);
+      [sort1El, sort2El, sort3El].forEach(function(el) {
+        if (el) el.addEventListener('change', renderGrid);
+      });
+      if (btnResetSort) {
+        btnResetSort.addEventListener('click', function() {
+          sort1El.value = 'none';
+          sort2El.value = 'none';
+          sort3El.value = 'none';
+          renderGrid();
+        });
+      }
       btnImportCsv.addEventListener('click', function() { csvInput.click(); });
       csvInput.addEventListener('change', function(ev) {
         const file = ev.target.files && ev.target.files[0];
