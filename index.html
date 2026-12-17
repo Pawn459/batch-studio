@@ -18,6 +18,8 @@
     button.img-btn:hover { background: #2563eb; }
     button.save-btn { background: #8b5cf6; }
     button.save-btn:hover { background: #7c3aed; }
+    button.danger-btn { background: #ef4444; }
+    button.danger-btn:hover { background: #dc2626; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
     .card { background: #1e293b; border: 2px solid #334155; border-radius: 12px; overflow: hidden; cursor: pointer; position: relative; transition: 0.2s; }
     .card.selected { border-color: #f97316; background: #27201c; }
@@ -38,13 +40,14 @@
   <div class="header">
     <div>
       <h2 style="margin:0;">🚀 คลังสินค้า Shopee (ระบบใหม่แยกเดี่ยว)</h2>
-      <small style="color:#94a3b8;">นำเข้าไฟล์ CSV ➔ ดึงพรีวิวจากลิงก์ ➔ ติ๊กเลือกสินค้า ➔ ตั้งเวลา ➔ ส่งเข้าคิวให้ Make.com โพสต์อัตโนมัติ</small>
+      <small style="color:#94a3b8;">แสดงเฉพาะรายการที่มีครบ: รูปภาพ + ลิงก์สั้น + ค่าคอมมิชชัน</small>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <button type="button" class="import-btn" id="btnImportCsv">📥 นำเข้าไฟล์ CSV</button>
       <input type="file" id="csvInput" accept=".csv,text/csv" style="display:none">
       <button type="button" class="img-btn" onclick="fetchLinkPreviews()">🖼️ ดึงรูปจากลิงก์</button>
       <button type="button" class="save-btn" onclick="saveFetchedImages()">💾 บันทึกรูปลงชีต</button>
+      <button type="button" class="danger-btn" onclick="cleanupIncomplete()">🧹 ลบตัวไม่ครบออก</button>
       <button type="button" class="secondary" onclick="selectAll()">เลือกทั้งหมด / ยกเลิก</button>
       <button type="button" class="secondary" onclick="loadItems()">🔄 รีเฟรชข้อมูล</button>
     </div>
@@ -84,13 +87,14 @@
       if (file) uploadCSV(file);
     });
 
-    function getAnyLinkFromItem(item) {
-      const candidates = [item.link, item.productLink, item.offerLink, item.shortLink, item.image];
-      for (let i = 0; i < candidates.length; i++) {
-        const val = String(candidates[i] || '').trim();
-        if (val.startsWith('http')) return val;
-      }
-      return '';
+    function isCompleteItem(item) {
+      const img = String(item.image || '').trim();
+      const link = String(item.link || '').trim();
+      const comm = String(item.commission || '').trim();
+      const hasImg = /^https?:\/\//i.test(img) && !/label_xtra|xtra_inner|\.svg(\?|$)/i.test(img);
+      const hasLink = /^https?:\/\//i.test(link);
+      const hasComm = !!comm && comm !== '-' && comm !== '0' && comm !== '฿0' && comm !== '฿0.00' && /\d/.test(comm);
+      return hasImg && hasLink && hasComm;
     }
 
     function toProxyImageUrl(url) {
@@ -101,7 +105,7 @@
     function uploadCSV(file) {
       if (!file) return;
       const grid = document.getElementById('productGrid');
-      grid.innerHTML = '⏳ กำลังอ่านและอัปโหลดไฟล์ CSV (' + file.name + ') เข้า Google Sheets...';
+      grid.innerHTML = '⏳ กำลังอัปโหลดไฟล์ CSV (' + file.name + ') เข้า Google Sheets...';
 
       const reader = new FileReader();
       reader.onerror = function() {
@@ -118,7 +122,7 @@
             body: JSON.stringify({ action: 'import_csv', csvText: csvText })
           });
           csvInput.value = '';
-          alert('✅ นำเข้าไฟล์ CSV เรียบร้อย!');
+          alert('✅ นำเข้าไฟล์ CSV และคัดกรองรายการไม่ครบเรียบร้อย!');
           setTimeout(loadItems, 1500);
         } catch (err) {
           csvInput.value = '';
@@ -129,8 +133,19 @@
       reader.readAsText(file, 'UTF-8');
     }
 
+    async function cleanupIncomplete() {
+      await fetch(WEB_APP_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'cleanup_incomplete' })
+      });
+      alert('🧹 ลบแถวที่ไม่มีลิงก์รูป ไม่มีค่าคอม หรือไม่มีลิงก์สั้นออกจากชีตแล้วครับ');
+      setTimeout(loadItems, 1500);
+    }
+
     async function fetchLinkPreviews() {
-      const targets = allItems.filter(it => getAnyLinkFromItem(it) !== '');
+      const targets = allItems.filter(it => String(it.link || '').startsWith('http'));
       if (!targets.length) {
         return alert('ไม่พบลิงก์ในแถวสินค้าสำหรับดึงรูปครับ');
       }
@@ -138,33 +153,23 @@
       let foundCount = 0;
       for (let i = 0; i < targets.length; i++) {
         const item = targets[i];
-        const anyUrl = getAnyLinkFromItem(item);
         try {
-          const resp = await fetch('https://api.microlink.io/?url=' + encodeURIComponent(anyUrl));
+          const resp = await fetch('https://api.microlink.io/?url=' + encodeURIComponent(item.link));
           const json = await resp.json();
           const rawImg = json && json.data && json.data.image && json.data.image.url ? json.data.image.url : '';
-          if (rawImg) {
+          if (rawImg && !/label_xtra|xtra_inner|\.svg(\?|$)/i.test(rawImg)) {
             item.image = rawImg;
             foundCount++;
             renderGrid();
-          } else if (String(item.image || '').startsWith('http')) {
-            item.image = toProxyImageUrl(item.image);
-            foundCount++;
-            renderGrid();
           }
-        } catch (e) {
-          if (String(item.image || '').startsWith('http')) {
-            item.image = toProxyImageUrl(item.image);
-            renderGrid();
-          }
-        }
+        } catch (e) {}
       }
       alert(`🖼️ ประมวลผลลิงก์สำเร็จ ${foundCount} รายการ (กด "บันทึกรูปลงชีต" เพื่อเก็บถาวรครับ)`);
     }
 
     async function saveFetchedImages() {
       const updates = allItems
-        .filter(it => it.image && String(it.image).startsWith('http'))
+        .filter(it => it.image && String(it.image).startsWith('http') && !/label_xtra|xtra_inner|\.svg(\?|$)/i.test(it.image))
         .map(it => ({ row: it.row, image: it.image }));
 
       if (!updates.length) return alert('ยังไม่มีลิงก์รูปภาพที่จะบันทึกลงชีตครับ');
@@ -183,7 +188,9 @@
       grid.innerHTML = 'กำลังโหลดข้อมูล...';
       try {
         const res = await fetch(WEB_APP_URL);
-        allItems = await res.json();
+        const rawItems = await res.json();
+        allItems = Array.isArray(rawItems) ? rawItems.filter(isCompleteItem) : [];
+        selectedRows = new Set(Array.from(selectedRows).filter(r => allItems.some(it => it.row === r)));
         renderGrid();
       } catch (e) {
         grid.innerHTML = '❌ โหลดข้อมูลไม่สำเร็จ กรุณาตรวจสอบ URL Web App';
@@ -196,7 +203,8 @@
         imgEl.src = toProxyImageUrl(originalSrc);
         return;
       }
-      imgEl.outerHTML = '<div class="no-img">โหลดรูปไม่ได้</div>';
+      const cardEl = imgEl.closest('.card');
+      if (cardEl) cardEl.remove();
     }
 
     function editCardImage(ev, row) {
@@ -206,20 +214,23 @@
       const newUrl = prompt('วางลิงก์รูปภาพ (https://...) สำหรับรายการนี้:', target.image || '');
       if (newUrl === null) return;
       target.image = String(newUrl).trim();
+      allItems = allItems.filter(isCompleteItem);
       renderGrid();
     }
 
     function renderGrid() {
       const grid = document.getElementById('productGrid');
       grid.innerHTML = '';
+      if (!allItems.length) {
+        grid.innerHTML = 'ไม่มีรายการที่มีครบทั้งลิงก์รูป ลิงก์สั้น และค่าคอมมิชชันครับ';
+        document.getElementById('selectedCount').innerText = '0';
+        return;
+      }
       allItems.forEach(item => {
         const isSelected = selectedRows.has(item.row);
         const badgeClass = item.status === 'รอโพสต์' ? 'queued' : (item.status === 'โพสต์แล้ว' ? 'done' : '');
-        const hasImg = item.image && String(item.image).startsWith('http');
         const safeSrc = String(item.image || '').replace(/"/g, '&quot;');
-        const imgTag = hasImg
-          ? `<img src="${safeSrc}" referrerpolicy="no-referrer" onerror="handleImgError(this, '${safeSrc}')">`
-          : `<div class="no-img" onclick="editCardImage(event, ${item.row})">ไม่มีลิงก์รูป<br><small>(คลิกเพื่อวางลิงก์รูป)</small></div>`;
+        const imgTag = `<img src="${safeSrc}" referrerpolicy="no-referrer" onerror="handleImgError(this, '${safeSrc}')">`;
         const card = document.createElement('div');
         card.className = 'card' + (isSelected ? ' selected' : '');
         card.onclick = () => toggleSelect(item.row);
