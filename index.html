@@ -16,6 +16,8 @@
     button.import-btn:hover { background: #059669; }
     button.img-btn { background: #3b82f6; }
     button.img-btn:hover { background: #2563eb; }
+    button.save-btn { background: #8b5cf6; }
+    button.save-btn:hover { background: #7c3aed; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
     .card { background: #1e293b; border: 2px solid #334155; border-radius: 12px; overflow: hidden; cursor: pointer; position: relative; transition: 0.2s; }
     .card.selected { border-color: #f97316; background: #27201c; }
@@ -36,12 +38,13 @@
   <div class="header">
     <div>
       <h2 style="margin:0;">🚀 คลังสินค้า Shopee (ระบบใหม่แยกเดี่ยว)</h2>
-      <small style="color:#94a3b8;">นำเข้าไฟล์ CSV ➔ ดึงรูปอัตโนมัติ ➔ ติ๊กเลือกสินค้า ➔ ตั้งเวลา ➔ ส่งเข้าคิวให้ Make.com โพสต์อัตโนมัติ</small>
+      <small style="color:#94a3b8;">นำเข้าไฟล์ CSV ➔ ดึงพรีวิวจากลิงก์ ➔ ติ๊กเลือกสินค้า ➔ ตั้งเวลา ➔ ส่งเข้าคิวให้ Make.com โพสต์อัตโนมัติ</small>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <button class="import-btn" onclick="document.getElementById('csvInput').click()">📥 นำเข้าไฟล์ CSV</button>
       <input type="file" id="csvInput" accept=".csv" style="display:none" onchange="uploadCSV(this.files[0])">
-      <button class="img-btn" onclick="autoFillImages()">🖼️ ดึงรูปจากลิงก์</button>
+      <button class="img-btn" onclick="fetchLinkPreviews()">🖼️ ดึงรูปจากลิงก์</button>
+      <button class="save-btn" onclick="saveFetchedImages()">💾 บันทึกรูปลงชีต</button>
       <button class="secondary" onclick="selectAll()">เลือกทั้งหมด / ยกเลิก</button>
       <button class="secondary" onclick="loadItems()">🔄 รีเฟรชข้อมูล</button>
     </div>
@@ -88,24 +91,43 @@
       reader.readAsText(file, 'UTF-8');
     }
 
-    async function autoFillImages() {
-      const grid = document.getElementById('productGrid');
-      grid.innerHTML = '⏳ กำลังสั่งดึงรูปภาพจากลิงก์ใน Google Sheets... (อาจใช้เวลา 10-30 วินาที)';
-      try {
-        await fetch(WEB_APP_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'fill_images' })
-        });
-        setTimeout(() => {
-          loadItems();
-          alert('✅ สั่งดึงรูปภาพแล้ว กำลังรีเฟรชรายการครับ');
-        }, 4000);
-      } catch (e) {
-        alert('❌ สั่งดึงรูปไม่สำเร็จ: ' + e);
-        loadItems();
+    async function fetchLinkPreviews() {
+      const targets = allItems.filter(it => (!it.image || !String(it.image).startsWith('http')) && it.link && String(it.link).startsWith('http'));
+      if (!targets.length) {
+        return alert('ไม่มีรายการที่รอหรือมีลิงก์สำหรับดึงพรีวิวครับ');
       }
+
+      let foundCount = 0;
+      for (let i = 0; i < targets.length; i++) {
+        const item = targets[i];
+        try {
+          const resp = await fetch('https://api.microlink.io/?url=' + encodeURIComponent(item.link));
+          const json = await resp.json();
+          const imgUrl = json && json.data && json.data.image && json.data.image.url ? json.data.image.url : '';
+          if (imgUrl) {
+            item.image = imgUrl;
+            foundCount++;
+            renderGrid();
+          }
+        } catch (e) {}
+      }
+      alert(`🖼️ ดึงรูปพรีวิวสำเร็จ ${foundCount} รายการ (กด "บันทึกรูปลงชีต" เพื่อเก็บถาวรครับ)`);
+    }
+
+    async function saveFetchedImages() {
+      const updates = allItems
+        .filter(it => it.image && String(it.image).startsWith('http'))
+        .map(it => ({ row: it.row, image: it.image }));
+
+      if (!updates.length) return alert('ยังไม่มีลิงก์รูปภาพที่จะบันทึกลงชีตครับ');
+
+      await fetch(WEB_APP_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'save_images', updates })
+      });
+      alert(`💾 ส่งบันทึกรูปภาพ ${updates.length} รายการลงชีตแล้วครับ`);
     }
 
     async function loadItems() {
@@ -170,3 +192,27 @@
       let currentTime = new Date(startVal).getTime();
       const updates = Array.from(selectedRows).map((row, idx) => {
         const dt = new Date(currentTime + (idx * interval * 60000));
+        const formatted = dt.getFullYear() + '-' +
+          String(dt.getMonth() + 1).padStart(2, '0') + '-' +
+          String(dt.getDate()).padStart(2, '0') + ' ' +
+          String(dt.getHours()).padStart(2, '0') + ':' +
+          String(dt.getMinutes()).padStart(2, '0');
+        return { row, postTime: formatted, targetPage };
+      });
+
+      await fetch(WEB_APP_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'schedule_batch', updates })
+      });
+
+      alert(`✅ ส่งเข้าคิวโพสต์เรียบร้อย ${updates.length} รายการ!`);
+      selectedRows.clear();
+      setTimeout(loadItems, 1500);
+    }
+
+    loadItems();
+  </script>
+</body>
+</html>
