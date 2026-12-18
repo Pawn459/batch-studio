@@ -26,14 +26,13 @@
     .badge { position: absolute; top: 10px; right: 10px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; background: #10b981; color: #fff; }
     .badge.queued { background: #eab308; color: #000; }
     .badge.done { background: #64748b; color: #fff; }
-    .title { font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 8px; height: 38px; }
+    .title-link { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 8px; height: 38px; font-size: 14px; font-weight: 600; color: #f8fafc; text-decoration: none; }
+    .title-link:hover { color: #fb923c; text-decoration: underline; }
     .price-sold-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
     .price-big { color: #4ade80; font-weight: bold; font-size: 18px; line-height: 1.2; }
     .sold-normal { color: #cbd5e1; font-size: 13px; line-height: 1.2; white-space: nowrap; }
     .comm-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
     .comm-box { background: #ea580c; color: #fff; padding: 5px 9px; border-radius: 6px; font-size: 13px; font-weight: bold; line-height: 1.25; }
-    .open-link-btn { display: block; margin-top: 10px; padding: 8px 10px; background: #ee4d2d; color: #fff; border-radius: 8px; text-align: center; text-decoration: none; font-size: 13px; font-weight: bold; transition: 0.2s; }
-    .open-link-btn:hover { background: #d73211; }
     .checkbox { position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; accent-color: #f97316; }
     .status-box { grid-column: 1 / -1; background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; }
   </style>
@@ -419,24 +418,27 @@
 
           const body = document.createElement('div');
           body.className = 'card-body';
-          body.innerHTML =
-            '<div class="title">' + escapeHtml(item.title) + '</div>' +
+
+          const titleLink = document.createElement('a');
+          titleLink.className = 'title-link';
+          titleLink.href = String(item.link || '').trim();
+          titleLink.target = '_blank';
+          titleLink.rel = 'noopener noreferrer';
+          titleLink.textContent = String(item.title || '');
+          titleLink.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+          });
+
+          const infoDiv = document.createElement('div');
+          infoDiv.innerHTML =
             '<div class="price-sold-row">' +
               '<span class="price-big">' + priceText + '</span>' +
               '<span class="sold-normal">' + soldText + '</span>' +
             '</div>' +
             '<div class="comm-row">' + rateBoxHtml + commBoxHtml + '</div>';
 
-          const openLinkBtn = document.createElement('a');
-          openLinkBtn.className = 'open-link-btn';
-          openLinkBtn.href = String(item.link || '').trim();
-          openLinkBtn.target = '_blank';
-          openLinkBtn.rel = 'noopener noreferrer';
-          openLinkBtn.textContent = 'เปิดหน้าสินค้า / เก็บวิดีโอ';
-          openLinkBtn.addEventListener('click', function(ev) {
-            ev.stopPropagation();
-          });
-          body.appendChild(openLinkBtn);
+          body.appendChild(titleLink);
+          body.appendChild(infoDiv);
 
           card.appendChild(cb);
           card.appendChild(badge);
@@ -475,4 +477,3 @@
   </script>
 </body>
 </html>
-```[cite: 1, 2]
