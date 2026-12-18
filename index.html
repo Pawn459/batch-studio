@@ -32,6 +32,8 @@
     .sold-normal { color: #cbd5e1; font-size: 13px; line-height: 1.2; white-space: nowrap; }
     .comm-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
     .comm-box { background: #ea580c; color: #fff; padding: 5px 9px; border-radius: 6px; font-size: 13px; font-weight: bold; line-height: 1.25; }
+    .open-link-btn { display: block; margin-top: 10px; padding: 8px 10px; background: #ee4d2d; color: #fff; border-radius: 8px; text-align: center; text-decoration: none; font-size: 13px; font-weight: bold; transition: 0.2s; }
+    .open-link-btn:hover { background: #d73211; }
     .checkbox { position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; accent-color: #f97316; }
     .status-box { grid-column: 1 / -1; background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; }
   </style>
@@ -195,7 +197,6 @@
         if (raw.indexOf('%') >= 0) return raw;
         const num = parseFloat(raw);
         if (!isNaN(num)) {
-          // Google Sheets getValues() ส่งค่า % มาเป็นทศนิยม เช่น 0.14 -> แปลงกลับเป็น 14%
           const pct = (num > 0 && num < 1) ? Number((num * 100).toFixed(2)) : num;
           return pct + '%';
         }
@@ -425,6 +426,17 @@
               '<span class="sold-normal">' + soldText + '</span>' +
             '</div>' +
             '<div class="comm-row">' + rateBoxHtml + commBoxHtml + '</div>';
+
+          const openLinkBtn = document.createElement('a');
+          openLinkBtn.className = 'open-link-btn';
+          openLinkBtn.href = String(item.link || '').trim();
+          openLinkBtn.target = '_blank';
+          openLinkBtn.rel = 'noopener noreferrer';
+          openLinkBtn.textContent = 'เปิดหน้าสินค้า / เก็บวิดีโอ';
+          openLinkBtn.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+          });
+          body.appendChild(openLinkBtn);
 
           card.appendChild(cb);
           card.appendChild(badge);
