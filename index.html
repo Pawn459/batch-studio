@@ -7,17 +7,25 @@
   <style>
     body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
     .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 24px; border-radius: 12px; margin-bottom: 20px; gap: 12px; }
+    .status-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .st-pill { padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: bold; }
+    .st-pill.new { background: #10b981; color: #fff; }
+    .st-pill.queued { background: #eab308; color: #000; }
+    .st-pill.done { background: #64748b; color: #fff; }
     .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #1e293b; padding: 16px 24px; border-radius: 12px; margin-bottom: 12px; }
     .sort-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: #1e293b; padding: 12px 24px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #334155; }
     .sort-label { font-size: 13px; color: #94a3b8; font-weight: bold; }
     input, select, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 14px; }
     button { background: #f97316; border: none; font-weight: bold; cursor: pointer; transition: 0.2s; }
     button:hover { background: #ea580c; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
     button.secondary { background: #334155; }
     button.import-btn { background: #10b981; }
     button.import-btn:hover { background: #059669; }
     button.danger-btn { background: #ef4444; }
     button.danger-btn:hover { background: #dc2626; }
+    button.reset-btn { background: #7c3aed; }
+    button.reset-btn:hover { background: #6d28d9; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
     .card { background: #1e293b; border: 2px solid #334155; border-radius: 12px; overflow: hidden; cursor: pointer; position: relative; transition: 0.2s; }
     .card.selected { border-color: #f97316; background: #27201c; }
@@ -43,12 +51,18 @@
     <div>
       <h2 style="margin:0;">คลังสินค้า Shopee (ระบบใหม่แยกเดี่ยว)</h2>
       <small style="color:#94a3b8;">แสดงเฉพาะรายการที่มีครบ: รูปภาพ + ลิงก์สั้น + ค่าคอมมิชชัน</small>
+      <div class="status-summary" id="statusSummaryBar">
+        <span class="st-pill new">ยังไม่เคยสร้าง: <span id="cntNew">0</span></span>
+        <span class="st-pill queued">รอโพสต์: <span id="cntWait">0</span></span>
+        <span class="st-pill done">โพสต์แล้ว: <span id="cntDone">0</span></span>
+      </div>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <button type="button" class="import-btn" id="btnImportCsv">นำเข้าไฟล์ CSV</button>
       <input type="file" id="csvInput" accept=".csv,text/csv" style="display:none">
       <button type="button" class="danger-btn" id="btnCleanup">ลบตัวไม่ครบออก</button>
       <button type="button" class="secondary" id="btnSelectAll">เลือกทั้งหมด / ยกเลิก</button>
+      <button type="button" class="reset-btn" id="btnResetStatus">ล้างสถานะ</button>
       <button type="button" class="secondary" id="btnRefresh">รีเฟรชข้อมูล</button>
     </div>
   </div>
@@ -119,6 +133,7 @@
       const csvInput = document.getElementById('csvInput');
       const btnCleanup = document.getElementById('btnCleanup');
       const btnSelectAll = document.getElementById('btnSelectAll');
+      const btnResetStatus = document.getElementById('btnResetStatus');
       const btnRefresh = document.getElementById('btnRefresh');
       const btnSchedule = document.getElementById('btnSchedule');
 
@@ -232,6 +247,24 @@
         grid.innerHTML = '<div class="status-box">' + htmlMsg + '</div>';
       }
 
+      function updateStatusSummary() {
+        let cNew = 0;
+        let cWait = 0;
+        let cDone = 0;
+        allItems.forEach(function(item) {
+          const st = String(item.status || '').trim();
+          if (st === 'โพสต์แล้ว') cDone++;
+          else if (st === 'รอโพสต์') cWait++;
+          else cNew++;
+        });
+        const elNew = document.getElementById('cntNew');
+        const elWait = document.getElementById('cntWait');
+        const elDone = document.getElementById('cntDone');
+        if (elNew) elNew.textContent = String(cNew);
+        if (elWait) elWait.textContent = String(cWait);
+        if (elDone) elDone.textContent = String(cDone);
+      }
+
       async function postAction(payload) {
         await fetch(WEB_APP_URL, {
           method: 'POST',
@@ -271,6 +304,42 @@
         await postAction({ action: 'cleanup_incomplete' });
         alert('ลบแถวที่ไม่มีลิงก์รูป ไม่มีค่าคอม หรือไม่มีลิงก์สั้นออกจากชีตแล้วครับ');
         setTimeout(loadItems, 2000);
+      }
+
+      async function resetStatus() {
+        const rows = Array.from(selectedRows);
+        let confirmMsg = '';
+
+        if (rows.length > 0) {
+          confirmMsg = 'ต้องการล้างสถานะรายการที่เลือก ' + rows.length + ' รายการ\nกลับเป็น "ยังไม่เคยสร้าง" เพื่อรอโพสต์ใหม่หรือไม่?';
+        } else {
+          const doneCount = allItems.filter(function(it) {
+            return String(it.status || '').trim() === 'โพสต์แล้ว';
+          }).length;
+          if (doneCount === 0) {
+            return alert('ไม่มีรายการ "โพสต์แล้ว" ให้ล้างครับ\n(หากต้องการล้างรายการ "รอโพสต์" ให้ติ๊กเลือกรายการก่อนกดปุ่มนี้)');
+          }
+          confirmMsg = 'ไม่ได้ติ๊กเลือกรายการ\nต้องการล้างสถานะ "โพสต์แล้ว" ทั้งหมด ' + doneCount + ' รายการ\nกลับเป็น "ยังไม่เคยสร้าง" เพื่อรอโพสต์ใหม่หรือไม่?';
+        }
+
+        if (!confirm(confirmMsg)) return;
+
+        btnResetStatus.disabled = true;
+        btnResetStatus.textContent = 'กำลังล้างสถานะ...';
+        setStatusMessage('กำลังล้างสถานะและเวลาโพสต์ใน Google Sheets...');
+
+        try {
+          await postAction({ action: 'reset_status', rows: rows, mode: 'posted' });
+          alert('ส่งคำสั่งล้างสถานะเรียบร้อยแล้วครับ!');
+          selectedRows.clear();
+          setTimeout(loadItems, 1800);
+        } catch (err) {
+          alert('ล้างสถานะไม่สำเร็จ: ' + err);
+          loadItems();
+        } finally {
+          btnResetStatus.disabled = false;
+          btnResetStatus.textContent = 'ล้างสถานะ';
+        }
       }
 
       async function loadItems() {
@@ -371,6 +440,7 @@
       }
 
       function renderGrid() {
+        updateStatusSummary();
         grid.innerHTML = '';
         if (!allItems.length) {
           setStatusMessage(
@@ -479,6 +549,7 @@
       });
       btnCleanup.addEventListener('click', cleanupIncomplete);
       btnSelectAll.addEventListener('click', selectAll);
+      btnResetStatus.addEventListener('click', resetStatus);
       btnRefresh.addEventListener('click', loadItems);
       btnSchedule.addEventListener('click', scheduleSelected);
 
