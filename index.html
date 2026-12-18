@@ -524,10 +524,11 @@
           titleLink.className = 'title-link';
           titleLink.href = normalizeUrl(item.link);
           titleLink.target = '_blank';
-          titleLink.rel = 'noopener noreferrer';
           titleLink.textContent = String(item.title || '');
           titleLink.addEventListener('click', function(ev) {
             ev.stopPropagation();
+            ev.preventDefault();
+            window.open(titleLink.href, '_blank');
           });
 
           const infoDiv = document.createElement('div');
