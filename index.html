@@ -134,6 +134,14 @@
           .replace(/'/g, '&#39;');
       }
 
+      function normalizeUrl(url) {
+        const u = String(url || '').trim();
+        if (!u) return '';
+        if (/^https?:\/\//i.test(u)) return u;
+        if (/^(s\.)?shopee\.co\.th/i.test(u)) return 'https://' + u;
+        return u;
+      }
+
       function parseThaiNumber(val) {
         let s = String(val || '').trim().toLowerCase();
         if (!s || s === '-') return 0;
@@ -204,13 +212,15 @@
 
       function isCompleteItem(item) {
         if (!item || typeof item !== 'object') return false;
-        const img = String(item.image || '').trim();
-        const link = String(item.link || '').trim();
+        const title = String(item.title || '').trim();
+        const img = normalizeUrl(item.image);
+        const link = normalizeUrl(item.link);
         const comm = String(item.commission || '').trim();
+        const hasTitle = title.length > 0;
         const hasImg = /^https?:\/\//i.test(img) && !/label_xtra|xtra_inner|\.svg(\?|$)/i.test(img);
         const hasLink = /^https?:\/\//i.test(link);
         const hasComm = !!comm && comm !== '-' && comm !== '0' && comm !== '฿0' && comm !== '฿0.00' && /\d/.test(comm);
-        return hasImg && hasLink && hasComm;
+        return hasTitle && hasImg && hasLink && hasComm;
       }
 
       function toProxyImageUrl(url) {
@@ -245,8 +255,8 @@
             const csvText = String(e.target.result || '');
             await postAction({ action: 'import_csv', csvText: csvText });
             csvInput.value = '';
-            alert('นำเข้าไฟล์ CSV และคัดกรองรายการไม่ครบเรียบร้อย!');
-            setTimeout(loadItems, 1500);
+            alert('นำเข้าไฟล์ CSV เรียบร้อย!');
+            setTimeout(loadItems, 2000);
           } catch (err) {
             csvInput.value = '';
             alert('อัปโหลดไม่สำเร็จ: ' + err);
@@ -260,7 +270,7 @@
         setStatusMessage('กำลังลบแถวที่ไม่มีลิงก์รูป ไม่มีค่าคอม หรือไม่มีลิงก์สั้นออกจากชีต...');
         await postAction({ action: 'cleanup_incomplete' });
         alert('ลบแถวที่ไม่มีลิงก์รูป ไม่มีค่าคอม หรือไม่มีลิงก์สั้นออกจากชีตแล้วครับ');
-        setTimeout(loadItems, 1500);
+        setTimeout(loadItems, 2000);
       }
 
       async function loadItems() {
@@ -396,7 +406,7 @@
           badge.textContent = item.status || 'ยังไม่เคยสร้าง';
 
           const img = document.createElement('img');
-          img.src = String(item.image || '').trim();
+          img.src = normalizeUrl(item.image);
           img.referrerPolicy = 'no-referrer';
           img.alt = String(item.title || '');
           img.addEventListener('error', function() {
@@ -421,7 +431,7 @@
 
           const titleLink = document.createElement('a');
           titleLink.className = 'title-link';
-          titleLink.href = String(item.link || '').trim();
+          titleLink.href = normalizeUrl(item.link);
           titleLink.target = '_blank';
           titleLink.rel = 'noopener noreferrer';
           titleLink.textContent = String(item.title || '');
