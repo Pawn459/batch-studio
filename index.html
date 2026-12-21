@@ -76,6 +76,7 @@
     <label style="display:none;">เริ่มเวลาโพสต์แรก: <input type="datetime-local" id="startTime"></label>
     <label style="display:none;">ห่างกัน (นาที): <input type="number" id="intervalMin" value="60" min="5" style="width:70px;"></label>
     <button type="button" id="btnSchedule">ส่งเข้าคิวโพสต์ (<span id="selectedCount">0</span> รายการ)</button>
+    <button type="button" class="danger-btn" id="btnDeleteSelected">ลบที่เลือก (<span id="deleteCount">0</span>)</button>
     <div class="status-summary" id="statusSummaryBar">
       <span class="st-pill new">ยังไม่เคยสร้าง: <span id="cntNew">0</span></span>
       <span class="st-pill queued">รอโพสต์: <span id="cntWait">0</span></span>
@@ -139,6 +140,7 @@
       const btnResetStatus = document.getElementById('btnResetStatus');
       const btnRefresh = document.getElementById('btnRefresh');
       const btnSchedule = document.getElementById('btnSchedule');
+      const btnDeleteSelected = document.getElementById('btnDeleteSelected');
 
       const now = new Date(Date.now() + 10 * 60000 - (new Date().getTimezoneOffset() * 60000));
       document.getElementById('startTime').value = now.toISOString().slice(0, 16);
@@ -275,6 +277,14 @@
         if (elDone) elDone.textContent = String(cDone);
       }
 
+      function updateSelectionCounts() {
+        const cnt = String(selectedRows.size);
+        const selEl = document.getElementById('selectedCount');
+        const delEl = document.getElementById('deleteCount');
+        if (selEl) selEl.textContent = cnt;
+        if (delEl) delEl.textContent = cnt;
+      }
+
       async function postAction(payload) {
         await fetch(WEB_APP_URL, {
           method: 'POST',
@@ -314,6 +324,38 @@
         await postAction({ action: 'cleanup_incomplete' });
         alert('ลบแถวที่ไม่มีลิงก์รูป ไม่มีค่าคอม หรือไม่มีลิงก์สั้นออกจากชีตแล้วครับ');
         setTimeout(loadItems, 2000);
+      }
+
+      async function deleteSelected() {
+        const rows = Array.from(selectedRows).map(Number).filter(function(r) { return r >= 2; });
+        if (!rows.length) return alert('กรุณาติ๊กเลือกสินค้าที่ต้องการลบอย่างน้อย 1 รายการครับ');
+
+        const names = allItems
+          .filter(function(it) { return selectedRows.has(it.row); })
+          .slice(0, 5)
+          .map(function(it) { return '- ' + String(it.title || '').slice(0, 45); });
+        const more = rows.length > 5 ? ('\n...และอีก ' + (rows.length - 5) + ' รายการ') : '';
+
+        const confirmMsg = 'ยืนยันลบสินค้าที่เลือก ' + rows.length + ' รายการ ออกจาก Google Sheets ถาวรหรือไม่?\n\n' +
+          names.join('\n') + more;
+        if (!confirm(confirmMsg)) return;
+
+        btnDeleteSelected.disabled = true;
+        btnDeleteSelected.textContent = 'กำลังลบ...';
+        setStatusMessage('กำลังลบรายการที่เลือกออกจาก Google Sheets...');
+
+        try {
+          await postAction({ action: 'delete_rows', rows: rows });
+          alert('ส่งคำสั่งลบ ' + rows.length + ' รายการเรียบร้อยแล้วครับ!');
+          selectedRows.clear();
+          setTimeout(loadItems, 2000);
+        } catch (err) {
+          alert('ลบไม่สำเร็จ: ' + err);
+          loadItems();
+        } finally {
+          btnDeleteSelected.disabled = false;
+          btnDeleteSelected.innerHTML = 'ลบที่เลือก (<span id="deleteCount">' + selectedRows.size + '</span>)';
+        }
       }
 
       async function resetStatus() {
@@ -459,7 +501,7 @@
           );
           const emptyBtn = document.getElementById('btnEmptyRefresh');
           if (emptyBtn) emptyBtn.addEventListener('click', loadItems);
-          document.getElementById('selectedCount').innerText = '0';
+          updateSelectionCounts();
           return;
         }
 
@@ -549,7 +591,7 @@
           grid.appendChild(card);
         });
 
-        document.getElementById('selectedCount').innerText = String(selectedRows.size);
+        updateSelectionCounts();
       }
 
       [sortCommEl, sortPriceEl, sortSoldEl, sortRateEl].forEach(function(el) {
@@ -574,6 +616,7 @@
       btnResetStatus.addEventListener('click', resetStatus);
       btnRefresh.addEventListener('click', loadItems);
       btnSchedule.addEventListener('click', scheduleSelected);
+      btnDeleteSelected.addEventListener('click', deleteSelected);
 
       loadItems();
     })();
