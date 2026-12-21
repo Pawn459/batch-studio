@@ -75,8 +75,23 @@
     .price-sold-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
     .price-big { color: #4ade80; font-weight: bold; font-size: 18px; line-height: 1.2; }
     .sold-normal { color: #cbd5e1; font-size: 13px; line-height: 1.2; white-space: nowrap; }
-    .comm-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .comm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
     .comm-box { background: #ea580c; color: #fff; padding: 5px 9px; border-radius: 6px; font-size: 13px; font-weight: bold; line-height: 1.25; }
+    .btn-post-now {
+      margin-left: auto;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: none;
+      background: #06b6d4;
+      color: #042f2e;
+      font-size: 12px;
+      font-weight: bold;
+      line-height: 1.2;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-post-now:hover { background: #0891b2; color: #fff; }
+    .btn-post-now:disabled { opacity: 0.6; cursor: not-allowed; }
     .checkbox { position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; accent-color: #f97316; z-index: 2; }
     .status-box { grid-column: 1 / -1; background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; }
   </style>
@@ -325,6 +340,31 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
+      }
+
+      async function postNowSingleItem(item, btnEl) {
+        if (!item || !item.row) return;
+        const targetPage = document.getElementById('targetPage').value;
+        if (!confirm('โพสต์รายการนี้ทันทีไปที่เพจ:\n' + targetPage + '\n\n' + String(item.title || '').slice(0, 60))) return;
+
+        const oldText = btnEl.textContent;
+        btnEl.disabled = true;
+        btnEl.textContent = 'กำลังส่ง...';
+
+        try {
+          await postAction({
+            action: 'post_now',
+            targetPage: targetPage,
+            rows: [item.row],
+            items: [item]
+          });
+          btnEl.textContent = 'ส่งแล้ว';
+          setTimeout(loadItems, 1500);
+        } catch (err) {
+          alert('โพสต์ทันทีไม่สำเร็จ: ' + err);
+          btnEl.disabled = false;
+          btnEl.textContent = oldText;
+        }
       }
 
       function uploadCSV(file) {
@@ -613,6 +653,17 @@
               '<span class="sold-normal">' + soldText + '</span>' +
             '</div>' +
             '<div class="comm-row">' + rateBoxHtml + commBoxHtml + '</div>';
+
+          const commRow = infoDiv.querySelector('.comm-row');
+          const btnInstant = document.createElement('button');
+          btnInstant.type = 'button';
+          btnInstant.className = 'btn-post-now';
+          btnInstant.textContent = 'โพสต์ทันที';
+          btnInstant.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            postNowSingleItem(item, btnInstant);
+          });
+          commRow.appendChild(btnInstant);
 
           body.appendChild(titleLink);
           body.appendChild(infoDiv);
