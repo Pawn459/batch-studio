@@ -440,7 +440,7 @@
             String(dt.getDate()).padStart(2, '0') + ' ' +
             String(dt.getHours()).padStart(2, '0') + ':' +
             String(dt.getMinutes()).padStart(2, '0');
-          return { row: row, postTime: formatted, targetPage: targetPage };
+          return { row: row, postTime: '', targetPage: targetPage };
         });
 
         await postAction({ action: 'schedule_batch', updates: updates });
