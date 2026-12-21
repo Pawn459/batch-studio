@@ -7,7 +7,7 @@
   <style>
     body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
     .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 24px; border-radius: 12px; margin-bottom: 20px; gap: 12px; }
-    .status-summary { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; width: 100%; margin-top: 0; }
+    .status-summary { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
     .st-pill { padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: bold; }
     .st-pill.new { background: #10b981; color: #fff; }
     .st-pill.queued { background: #eab308; color: #000; }
@@ -63,11 +63,6 @@
       <button type="button" class="reset-btn" id="btnResetStatus">ล้างสถานะ</button>
       <button type="button" class="secondary" id="btnRefresh">รีเฟรชข้อมูล</button>
     </div>
-    <div class="status-summary" id="statusSummaryBar">
-      <span class="st-pill new">ยังไม่เคยสร้าง: <span id="cntNew">0</span></span>
-      <span class="st-pill queued">รอโพสต์: <span id="cntWait">0</span></span>
-      <span class="st-pill done">โพสต์แล้ว: <span id="cntDone">0</span></span>
-    </div>
   </div>
 
   <div class="controls">
@@ -81,6 +76,11 @@
     <label style="display:none;">เริ่มเวลาโพสต์แรก: <input type="datetime-local" id="startTime"></label>
     <label style="display:none;">ห่างกัน (นาที): <input type="number" id="intervalMin" value="60" min="5" style="width:70px;"></label>
     <button type="button" id="btnSchedule">ส่งเข้าคิวโพสต์ (<span id="selectedCount">0</span> รายการ)</button>
+    <div class="status-summary" id="statusSummaryBar">
+      <span class="st-pill new">ยังไม่เคยสร้าง: <span id="cntNew">0</span></span>
+      <span class="st-pill queued">รอโพสต์: <span id="cntWait">0</span></span>
+      <span class="st-pill done">โพสต์แล้ว: <span id="cntDone">0</span></span>
+    </div>
   </div>
 
   <div class="sort-bar">
